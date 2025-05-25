@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+
+html, body {
+  overflow-y: auto;
+}
+
+#background-3d-container {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+
+@layer utilities {
+  .bg-purple-800 {
+    background-color: rgba(128, 0, 128, 0.5);
+  }
+
+  /* --- KELAS CUSTOM UNTUK TEXT STROKE --- */
+  /* Ini adalah kelas yang akan digunakan oleh teks "PORTOFOLIO" yang besar di App.tsx */
+ .text-stroke-1 {
+  -webkit-text-stroke-width: 1px;
+  -webkit-text-stroke-color: rgba(91, 101, 141, 0.3);
+  /* Hapus:
+  text-stroke-width: 1px;
+  text-stroke-color: rgba(91, 101, 141, 0.3);
+  */
+}
+  /* Jika Anda ingin warna stroke lain, bisa buat kelas terpisah, contoh: */
+  /* .text-stroke-solid-blue {
+    -webkit-text-stroke-color: #6a6aff;
+    text-stroke-color: #6a6aff;
+  } */
+}
+
+.blurred {
+  backdrop-filter: blur(12px);
+  background-color: rgba(48, 0, 48, 0.7); /* Darker purple */
+  transition: backdrop-filter 0.5s, background-color 0.5s;
+}
+
+/* Pastikan #about-me tidak tumpang tindih dengan z-index elemen lain yang fixed */
+/* Jika Anda ingin AboutMe muncul di atas elemen fixed lainnya saat di-scroll,
+   pastikan z-index-nya lebih tinggi dari 40 (game) dan 30 (background text) */
+#about-me {
+  position: relative; /* Ganti fixed menjadi relative agar bisa di-scroll */
+  /* Remove inset: 0; */
+  z-index: 45; /* Pastikan di atas game (z-index 40) saat di-scroll ke view */
+  opacity: 0;
+  transform: translateY(10px);
+  /* Tambahkan margin-top agar tidak langsung di bawah elemen fixed di atas */
+  margin-top: 100vh; /* Contoh, sesuaikan agar AboutMe muncul setelah layar pertama */
+}
+
+#about-me.visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.5s, transform 0.5s;
+}
