@@ -29,6 +29,8 @@ const allMusicTracks: MusicTrack[] = [
   { id: '5', title: 'Rainy Day', artist: 'Avanti', cover: '', audioSrc: avantiRainyDayAudio },
 ];
 
+const defaultTrack: MusicTrack = { id: '0', title: 'No Music', artist: 'N/A', cover: '', audioSrc: '' };
+
 
 function App() {
   const [scrollY, setScrollY] = useState(0);
@@ -37,6 +39,8 @@ function App() {
   const [currentPlayingTrack, setCurrentPlayingTrack] = useState<MusicTrack | null>(null);
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
+
+  const effectiveTrack = currentPlayingTrack ?? allMusicTracks[0] ?? defaultTrack;
 
   useEffect(() => {
     const handleScroll = () => setScrollY(window.scrollY);
@@ -55,20 +59,22 @@ function App() {
   }, [showSplash]);
 
   useEffect(() => {
-    if (audioRef.current && currentPlayingTrack) {
+    if (!audioRef.current) return;
+
+    if (currentPlayingTrack) {
       audioRef.current.src = currentPlayingTrack.audioSrc;
       audioRef.current.loop = true;
       audioRef.current.volume = 0.5;
       if (isMusicPlaying) {
         audioRef.current.play().catch(error => {
-          console.error("Autoplay prevented in App:", error);
+          console.error('Autoplay prevented in App:', error);
         });
       } else {
         audioRef.current.pause();
       }
-    } else if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
+    } else {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
     }
   }, [isMusicPlaying, currentPlayingTrack]);
 
@@ -88,21 +94,10 @@ function App() {
   };
 
   const handleTogglePlayPause = () => {
-    if (audioRef.current) {
-      if (isMusicPlaying) {
-        audioRef.current.pause();
-      } else {
-        if (!currentPlayingTrack && allMusicTracks.length > 0) {
-            setCurrentPlayingTrack(allMusicTracks[0]);
-        }
-        if (currentPlayingTrack || allMusicTracks.length > 0) {
-            audioRef.current.play().catch(error => {
-                console.error("Manual play prevented:", error);
-            });
-        }
-      }
-      setIsMusicPlaying(!isMusicPlaying);
+    if (!currentPlayingTrack && allMusicTracks.length > 0) {
+      setCurrentPlayingTrack(allMusicTracks[0]);
     }
+    setIsMusicPlaying(prev => !prev);
   };
 
   const handleSkipNext = () => {
@@ -140,7 +135,7 @@ function App() {
 
           <div className="fixed top-[100px] right-4 z-50">
             <MusicPlayerDisplay
-              currentTrack={currentPlayingTrack || allMusicTracks.length > 0 ? allMusicTracks[0] : { id: '0', title: 'No Music', artist: 'N/A', cover: '', audioSrc: '' }}
+              currentTrack={effectiveTrack}
               isPlaying={isMusicPlaying}
               onTogglePlayPause={handleTogglePlayPause}
               onSkipNext={handleSkipNext}

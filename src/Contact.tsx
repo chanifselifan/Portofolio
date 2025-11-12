@@ -1,50 +1,86 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-
-// Impor ikon SVG dari react-icons
-// Jika belum terinstal: npm install react-icons
 import { FaEnvelope, FaDiscord, FaInstagram, FaLinkedin, FaGithub, } from 'react-icons/fa';
+import { FiCopy } from 'react-icons/fi';
 
-// Definisikan data untuk setiap kontak sosial media
-const socialContacts = [
+type SocialContact = {
+  name: string;
+  description: string;
+  icon: ReactNode;
+  link: string;
+  copyValue?: string;
+  copyLabel?: string;
+};
+
+const socialContacts: SocialContact[] = [
   {
     name: 'Email',
     description: 'I always check up on my email daily; this is my primary contact method',
     icon: <FaEnvelope className="text-4xl text-purple-400" />,
-    link: 'selifanchanif@gmail.com', 
+    link: 'mailto:selifanchanif@gmail.com',
+    copyValue: 'selifanchanif@gmail.com',
+    copyLabel: 'Copy email',
   },
   {
     name: 'Discord',
     description: 'I use this daily for multi purposes, add me if you need real-time conversation',
     icon: <FaDiscord className="text-4xl text-purple-400" />,
-    link: 'https://discordapp.com/users/chanif_aja_15481', // Ganti dengan ID Discord Anda
+    link: 'https://discordapp.com/users/chanif_aja_15481', 
+    copyValue: 'chanif_aja_15481',
+    copyLabel: 'Copy handle',
   },
   {
     name: 'Instagram',
     description: 'My daily basis SNS (Social Networking Service), follow me to see my daily life!',
     icon: <FaInstagram className="text-4xl text-purple-400" />,
-    link: 'https://www.instagram.com/chanif_aja/', // Ganti dengan ID Instagram Anda
+    link: 'https://www.instagram.com/chanif_aja/',
   },
   {
     name: 'LinkedIn',
     description: 'Learn more about my professional career background on LinkedIn',
     icon: <FaLinkedin className="text-4xl text-purple-400" />,
-    link: 'https://www.linkedin.com/in/fikri-chanif-rosyadi/', // Ganti dengan profil LinkedIn Anda
+    link: 'https://www.linkedin.com/in/fikri-chanif-rosyadi/', 
   },
   {
     name: 'Github',
     description: 'Find all my personal public project source code and contributions here',
     icon: <FaGithub className="text-4xl text-purple-400" />,
-    link: 'https://github.com/chanifselifan', // Ganti dengan username GitHub Anda
+    link: 'https://github.com/chanifselifan', 
   },
  
 ];
 
 function Contact() {
+  const [copiedChannel, setCopiedChannel] = useState<string | null>(null);
+  const copyTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopy = async (label: string, value: string) => {
+    if (!navigator?.clipboard) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedChannel(label);
+      if (copyTimeoutRef.current) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = window.setTimeout(() => setCopiedChannel(null), 2000);
+    } catch (error) {
+      console.error('Failed to copy contact info', error);
+    }
+  };
   return (
     <section id="contact" className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-black/30 backdrop-blur-md py-16 px-4">
-      {/* Container utama untuk "LET'S GET IN TOUCH" dan Grid Ikon */}
       <div className="relative z-10 w-full max-w-7xl px-8 py-20 flex flex-col lg:flex-row justify-between gap-10">
-        {/* Bagian Kiri: Teks "LET'S GET IN TOUCH" */}
+        
         <motion.div
           initial={{ opacity: 0, x: -50 }}
           whileInView={{ opacity: 1, x: 0 }}
@@ -55,6 +91,17 @@ function Contact() {
           <h2 className="text-[60px] md:text-[100px] font-serif font-extrabold text-white leading-none">
             LET'S GET IN TOUCH
           </h2>
+          <p className="mt-6 text-gray-300 text-base md:text-lg">
+            Quickest replies happen on Discord when we iterate on playful interfaces; formal proposals feel right in email. Either way, I&apos;m committed to shipping immersive experiences people remember.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3 justify-center lg:justify-start">
+            <span className="px-4 py-2 text-xs tracking-[0.3em] uppercase rounded-full border border-white/20 text-white">
+              Available · Remote
+            </span>
+            <span className="px-4 py-2 text-xs tracking-[0.3em] uppercase rounded-full border border-white/20 text-white">
+              UTC+7
+            </span>
+          </div>
         </motion.div>
 
         {/* Bagian Kanan: Grid Ikon Sosial Media */}
@@ -83,6 +130,20 @@ function Contact() {
                   </svg>
                 </div>
                 <p className="text-gray-300 text-xs">{contact.description}</p> {/* text-xs */}
+                {contact.copyValue && (
+                  <button
+                    type="button"
+                    onClick={event => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      handleCopy(contact.name, contact.copyValue!);
+                    }}
+                    className="mt-3 inline-flex items-center gap-2 text-[11px] uppercase tracking-widest text-purple-200 hover:text-white transition-colors"
+                  >
+                    <FiCopy className="text-sm" />
+                    {copiedChannel === contact.name ? 'Copied!' : contact.copyLabel ?? 'Copy'}
+                  </button>
+                )}
               </a>
             ))}
           </div>

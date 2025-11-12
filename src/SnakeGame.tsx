@@ -12,6 +12,12 @@ interface Food extends Segment {}
 const SnakeGame: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [score, setScore] = useState(0);
+  const [bestScore, setBestScore] = useState(() => {
+    if (typeof window === 'undefined') return 0;
+    const stored = window.localStorage.getItem('snake-best-score');
+    return stored ? Number(stored) : 0;
+  });
+  const [speedLevel, setSpeedLevel] = useState(1);
   const [gameOver, setGameOver] = useState(false);
   const [gameStarted, setGameStarted] = useState(false);
 
@@ -19,7 +25,14 @@ const SnakeGame: React.FC = () => {
   const boxSize = 20; // Ukuran setiap "kotak" (piksel)
   const canvasWidth = 400; // Lebar kanvas (piksel)
   const canvasHeight = 400; // Tinggi kanvas (piksel)
-  const initialSpeed = 150; // Kecepatan awal (dalam ms)
+  const baseSpeed = 170; // Kecepatan dasar (ms)
+  const minSpeed = 60;
+  const speedRamp = 5;
+  const maxSpeedLevel = Math.floor((baseSpeed - minSpeed) / speedRamp) + 1;
+  const speedProgress = Math.min(
+    100,
+    Math.max(0, ((speedLevel - 1) / Math.max(1, maxSpeedLevel - 1)) * 100),
+  );
 
   // Variabel yang akan dimodifikasi di luar re-render, gunakan useRef
   const snakeRef = useRef<Segment[]>([{ x: 5, y: 5 }]); // Posisi awal ular
@@ -28,6 +41,7 @@ const SnakeGame: React.FC = () => {
   const dyRef = useRef(0); // Arah Y (1=bawah, -1=atas, 0=diam)
   const animationFrameIdRef = useRef<number | null>(null); // Untuk animasi halus
   const lastUpdateTimeRef = useRef(0); // Untuk pergerakan halus, melacak waktu terakhir ular bergerak
+  const speedRef = useRef(baseSpeed);
 
   // Fungsi untuk menghasilkan posisi makanan baru
   const generateFood = useCallback(() => {
@@ -43,27 +57,40 @@ const SnakeGame: React.FC = () => {
     foodRef.current = newFood;
   }, [canvasWidth, canvasHeight, boxSize]);
 
+  const updateSpeedFromScore = useCallback((nextScore: number) => {
+    const rampedSpeed = Math.max(minSpeed, baseSpeed - nextScore * speedRamp);
+    speedRef.current = rampedSpeed;
+    const calculatedLevel = Math.min(
+      maxSpeedLevel,
+      Math.floor((baseSpeed - rampedSpeed) / speedRamp) + 1,
+    );
+    setSpeedLevel(calculatedLevel);
+  }, [baseSpeed, minSpeed, speedRamp, maxSpeedLevel]);
+
   // Fungsi untuk menggambar ular (termasuk mata)
   const drawSnake = useCallback((ctx: CanvasRenderingContext2D) => {
+    ctx.save();
     snakeRef.current.forEach((segment, index) => {
-      ctx.fillStyle = 'lime';
+      const progress = index / Math.max(snakeRef.current.length - 1, 1);
+      const hue = 160 + progress * 120;
+      ctx.fillStyle = `hsl(${hue}, 80%, 55%)`;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = 'rgba(147, 51, 234, 0.7)';
       ctx.fillRect(segment.x * boxSize, segment.y * boxSize, boxSize, boxSize);
-      ctx.strokeStyle = 'green';
       ctx.strokeRect(segment.x * boxSize, segment.y * boxSize, boxSize, boxSize);
 
-      // Gambar mata hanya untuk kepala ular
       if (index === snakeRef.current.length - 1) {
         const head = segment;
         const eyeRadius = boxSize / 8;
         const pupilRadius = eyeRadius / 2;
-        const eyeOffset = boxSize / 4; // Offset dari tepi kotak kepala
+        const eyeOffset = boxSize / 4;
 
-        ctx.fillStyle = 'white'; // Warna putih untuk mata
-        ctx.strokeStyle = 'black'; // Outline hitam untuk mata
+        ctx.fillStyle = 'white';
+        ctx.strokeStyle = 'black';
 
         let eye1X: number, eye1Y: number, eye2X: number, eye2Y: number;
 
-        // Tentukan posisi mata berdasarkan arah kepala
         if (dxRef.current === 1) { // Kanan
           eye1X = head.x * boxSize + eyeOffset;
           eye1Y = head.y * boxSize + eyeOffset;
@@ -79,26 +106,23 @@ const SnakeGame: React.FC = () => {
           eye1Y = head.y * boxSize + eyeOffset;
           eye2X = head.x * boxSize + boxSize - eyeOffset;
           eye2Y = head.y * boxSize + eyeOffset;
-        } else { // dyRef.current === -1 (Atas)
+        } else {
           eye1X = head.x * boxSize + eyeOffset;
           eye1Y = head.y * boxSize + boxSize - eyeOffset;
           eye2X = head.x * boxSize + boxSize - eyeOffset;
           eye2Y = head.y * boxSize + boxSize - eyeOffset;
         }
 
-        // Gambar mata 1
         ctx.beginPath();
         ctx.arc(eye1X, eye1Y, eyeRadius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        // Gambar mata 2
         ctx.beginPath();
         ctx.arc(eye2X, eye2Y, eyeRadius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        // Gambar pupil
         ctx.fillStyle = 'black';
         ctx.beginPath();
         ctx.arc(eye1X, eye1Y, pupilRadius, 0, Math.PI * 2);
@@ -108,20 +132,55 @@ const SnakeGame: React.FC = () => {
         ctx.fill();
       }
     });
+    ctx.restore();
   }, [boxSize]);
 
   // Fungsi untuk menggambar makanan
   const drawFood = useCallback((ctx: CanvasRenderingContext2D) => {
-    ctx.fillStyle = 'red';
-    ctx.fillRect(foodRef.current.x * boxSize, foodRef.current.y * boxSize, boxSize, boxSize);
-    ctx.strokeStyle = 'darkred';
-    ctx.strokeRect(foodRef.current.x * boxSize, foodRef.current.y * boxSize, boxSize, boxSize);
+    const centerX = foodRef.current.x * boxSize + boxSize / 2;
+    const centerY = foodRef.current.y * boxSize + boxSize / 2;
+    const radius = boxSize / 2.3;
+    const gradient = ctx.createRadialGradient(centerX, centerY, radius * 0.2, centerX, centerY, radius);
+    gradient.addColorStop(0, '#f472b6');
+    gradient.addColorStop(1, '#8b5cf6');
+    ctx.save();
+    ctx.fillStyle = gradient;
+    ctx.shadowColor = '#f472b6';
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }, [boxSize]);
 
   // Fungsi untuk membersihkan canvas
   const clearCanvas = useCallback((ctx: CanvasRenderingContext2D) => {
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+    const gradient = ctx.createLinearGradient(0, 0, canvasWidth, canvasHeight);
+    gradient.addColorStop(0, '#050014');
+    gradient.addColorStop(1, '#1a0030');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
   }, [canvasWidth, canvasHeight]);
+
+  const drawGrid = useCallback((ctx: CanvasRenderingContext2D) => {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= canvasWidth; x += boxSize) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvasHeight);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= canvasHeight; y += boxSize) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvasWidth, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }, [canvasWidth, canvasHeight, boxSize]);
 
   // Fungsi untuk mengatur ulang game
   const resetGame = useCallback(() => {
@@ -134,10 +193,11 @@ const SnakeGame: React.FC = () => {
     dxRef.current = 1; // Arah awal ke kanan
     dyRef.current = 0;
     setScore(0);
+    updateSpeedFromScore(0);
     setGameOver(false);
     setGameStarted(false); // Penting: Kembali ke status "belum dimulai"
     generateFood(); // Hasilkan makanan baru
-  }, [generateFood]);
+  }, [generateFood, updateSpeedFromScore]);
 
   // Fungsi Game Over
   const handleGameOver = useCallback(() => {
@@ -177,12 +237,25 @@ const SnakeGame: React.FC = () => {
 
     // Jika kepala ular bertemu makanan
     if (head.x === foodRef.current.x && head.y === foodRef.current.y) {
-      setScore(prevScore => prevScore + 1);
+      setScore(prevScore => {
+        const updatedScore = prevScore + 1;
+        updateSpeedFromScore(updatedScore);
+        return updatedScore;
+      });
       generateFood();
     } else {
       snakeRef.current.shift(); // Hapus ekor jika tidak makan
     }
-  }, [canvasWidth, canvasHeight, generateFood, handleGameOver, boxSize]);
+  }, [canvasWidth, canvasHeight, generateFood, handleGameOver, boxSize, updateSpeedFromScore]);
+
+  useEffect(() => {
+    if (score > bestScore) {
+      setBestScore(score);
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('snake-best-score', String(score));
+      }
+    }
+  }, [score, bestScore]);
 
   // Game Loop utama menggunakan requestAnimationFrame
   const gameLoop = useCallback((timestamp: DOMHighResTimeStamp) => {
@@ -197,9 +270,10 @@ const SnakeGame: React.FC = () => {
 
     const elapsed = timestamp - lastUpdateTimeRef.current;
 
-    // Hanya update dan gambar jika sudah waktunya berdasarkan initialSpeed
-    if (elapsed > initialSpeed) {
-      lastUpdateTimeRef.current = timestamp - (elapsed % initialSpeed); // Sesuaikan lastUpdateTime untuk sinkronisasi
+    const currentSpeed = speedRef.current;
+    // Hanya update dan gambar jika sudah waktunya berdasarkan kecepatan saat ini
+    if (elapsed > currentSpeed) {
+      lastUpdateTimeRef.current = timestamp - (elapsed % currentSpeed); // Sesuaikan lastUpdateTime untuk sinkronisasi
       
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -207,13 +281,14 @@ const SnakeGame: React.FC = () => {
       if (!ctx) return;
 
       clearCanvas(ctx);
+      drawGrid(ctx);
       drawFood(ctx);
       moveSnake(); // Pindahkan ular
       drawSnake(ctx); // Gambar ular di posisi baru
     }
     // Jadwalkan frame berikutnya
     animationFrameIdRef.current = requestAnimationFrame(gameLoop);
-  }, [clearCanvas, drawFood, moveSnake, drawSnake, gameOver, gameStarted, initialSpeed]);
+  }, [clearCanvas, drawGrid, drawFood, moveSnake, drawSnake, gameOver, gameStarted]);
 
 
   // useEffect untuk menangani input keyboard (WASD dan R)
@@ -316,22 +391,41 @@ const SnakeGame: React.FC = () => {
           height={canvasHeight}
           className="block bg-gray-900 rounded-md" // Tambahkan rounded-md untuk sudut halus di canvas
         ></canvas>
-        {/* Posisi Score di dalam container game */}
-        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-white text-center text-lg font-bold">
-          Score: {score}
+        {/* Neon HUD */}
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 flex flex-wrap items-center justify-center gap-3 text-white text-[11px] md:text-xs font-semibold tracking-[0.25em] uppercase">
+          <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15">
+            Score&nbsp;{score}
+          </span>
+          <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15">
+            Best&nbsp;{bestScore}
+          </span>
+          <span className="px-3 py-1 rounded-full bg-white/10 border border-white/15">
+            Speed&nbsp;Lv.{speedLevel}/{maxSpeedLevel}
+          </span>
+        </div>
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 w-[80%] h-1.5 bg-white/10 rounded-full overflow-hidden">
+          <div
+            className="h-full bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-400"
+            style={{ width: `${Math.max(8, speedProgress)}%` }}
+          />
+        </div>
+        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-white/80 text-[10px] md:text-xs tracking-[0.35em] uppercase">
+          Neon orbs boost your speed · Press &apos;R&apos; anytime to reset
         </div>
         {/* Overlay saat game belum dimulai */}
         {!gameStarted && !gameOver && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 text-white text-center text-xl font-bold p-4 rounded-lg">
-            <p>Press WASD to Start</p>
-            <p className="text-sm mt-2">Press 'R' to Reset</p>
+            <p>Press WASD to Launch</p>
+            <p className="text-sm mt-2 text-purple-200">Each neon orb ramps the speed—stay sharp.</p>
+            <p className="text-xs mt-3 tracking-[0.4em] uppercase">Press &apos;R&apos; anytime to reset</p>
           </div>
         )}
         {/* Overlay saat Game Over */}
         {gameOver && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 text-white text-center text-xl font-bold p-4 rounded-lg">
                 <p>GAME OVER!</p>
-                <p className="text-sm mt-2">Press 'R' to Restart</p>
+                <p className="text-sm mt-2 text-purple-200">You reached level {speedLevel}. Go beat that best score.</p>
+                <p className="text-xs mt-3 tracking-[0.4em] uppercase">Press &apos;R&apos; to respawn</p>
             </div>
         )}
       </div>
